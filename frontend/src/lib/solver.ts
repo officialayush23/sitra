@@ -38,6 +38,9 @@ export function solve(st: EventState, opts: { previous?: Assignments; disruptWei
   const t0 = performance.now()
   const m = buildModel(st)
   const N = m.units.length, T = m.tables.length
+  const seats = m.tables.reduce((s, t) => s + t.capacity, 0), people = m.units.reduce((s, u) => s + u.size, 0)
+  if (people > seats) return { status: 'INFEASIBLE', assignments: opts.previous ?? {}, score: 0, breakdown: { warmth: 0, social: 0, stage: 0, disruption: 0 },
+    validation: { hardViolations: 1, unassigned: people - seats, issues: [`Not enough seats: ${people} guests for ${seats} seats. Reopen a table or add one.`] }, ms: Math.round(performance.now() - t0), engine: 'browser' }
   const rand = rng(opts.seed ?? 7)
   const wD = opts.previous ? opts.disruptWeight ?? 10 : 0
   const tIdx = new Map(m.tables.map((t, i) => [t.id, i]))

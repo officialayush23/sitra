@@ -13,6 +13,7 @@ interface Props {
   onSelect: (id: string) => void
   planKey: string
   dark: boolean
+  stageLabel?: string
 }
 
 const BRIDE = new THREE.Color('#e11d48'), GROOM = new THREE.Color('#7c3aed'), COLD = new THREE.Color('#38bdf8')
@@ -124,7 +125,7 @@ function TableMesh({ t, load, moved, selected, onSelect, dark }: { t: EventState
   )
 }
 
-export default function Hall3D({ st, assignments, movedTables, selected, onSelect, planKey, dark }: Props) {
+export default function Hall3D({ st, assignments, movedTables, selected, onSelect, planKey, dark, stageLabel = 'Stage' }: Props) {
   const { hall } = st
   const loads = useMemo(() => { const l: Record<string, number> = {}; Object.values(assignments).forEach(t => (l[t] = (l[t] ?? 0) + 1)); return l }, [assignments])
   const cx = hall.width / 2, cz = hall.depth / 2
@@ -147,11 +148,11 @@ export default function Hall3D({ st, assignments, movedTables, selected, onSelec
         <mesh position={[(hall.entrance.x - hall.entrance.width / 2) / 2, 0.8, hall.depth]}><boxGeometry args={[hall.entrance.x - hall.entrance.width / 2, 1.6, 0.2]} /><meshStandardMaterial color={dark ? '#3a3a3f' : '#d4d4d8'} /></mesh>
         <mesh position={[(hall.width + hall.entrance.x + hall.entrance.width / 2) / 2, 0.8, hall.depth]}><boxGeometry args={[hall.width - hall.entrance.x - hall.entrance.width / 2, 1.6, 0.2]} /><meshStandardMaterial color={dark ? '#3a3a3f' : '#d4d4d8'} /></mesh>
         {/* cold draught from the main door */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[hall.entrance.x, 0.03, hall.depth - 3]}>
+        {hall.winter !== false && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[hall.entrance.x, 0.03, hall.depth - 3]}>
           <circleGeometry args={[6, 40, Math.PI, Math.PI]} />
           <meshBasicMaterial color="#38bdf8" transparent opacity={0.16} depthWrite={false} />
-        </mesh>
-        <Text position={[hall.entrance.x, 0.1, hall.depth + 0.9]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.6} color="#0ea5e9">ENTRANCE · cold draught</Text>
+        </mesh>}
+        <Text position={[hall.entrance.x, 0.1, hall.depth + 0.9]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.6} color="#0ea5e9">{hall.winter !== false ? 'ENTRANCE · cold draught' : 'ENTRANCE'}</Text>
         {/* stage + mandap */}
         <group position={[hall.stage.x, 0, hall.stage.y]}>
           <mesh position={[0, 0.3, 0]} castShadow><boxGeometry args={[hall.stage.w, 0.6, hall.stage.d]} /><meshStandardMaterial color="#7f1d1d" /></mesh>
@@ -159,7 +160,7 @@ export default function Hall3D({ st, assignments, movedTables, selected, onSelec
             <mesh key={i} position={[a * 2, 1.9, b * 1.1]}><cylinderGeometry args={[0.1, 0.1, 2.6, 10]} /><meshStandardMaterial color="#d4a017" metalness={0.5} roughness={0.3} /></mesh>
           ))}
           <mesh position={[0, 3.25, 0]}><boxGeometry args={[4.4, 0.15, 2.6]} /><meshStandardMaterial color="#d4a017" metalness={0.5} roughness={0.3} /></mesh>
-          <Text position={[0, 0.62, hall.stage.d / 2 + 0.02]} fontSize={0.5} color="#fde68a">MANDAP</Text>
+          <Text position={[0, 0.62, hall.stage.d / 2 + 0.02]} fontSize={0.5} color="#fde68a">{stageLabel.toUpperCase()}</Text>
         </group>
         {hall.speakers.map((s, i) => (
           <mesh key={i} position={[s.x, 0.9, s.y]} castShadow><boxGeometry args={[0.6, 1.8, 0.5]} /><meshStandardMaterial color="#18181b" /></mesh>

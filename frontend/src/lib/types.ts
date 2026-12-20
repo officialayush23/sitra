@@ -11,6 +11,7 @@ export interface Guest {
   wheelchair: boolean
   feelsCold: boolean
   meal: string
+  checkedIn?: number | null
 }
 
 export interface Relationship {
@@ -49,6 +50,7 @@ export interface Hall {
   entrance: { x: number; y: number; width: number }
   stage: { x: number; y: number; w: number; d: number }
   speakers: { x: number; y: number }[]
+  winter?: boolean
 }
 
 export interface EventState {
@@ -83,3 +85,21 @@ export interface Diff {
   removed: [string, string][]
   unchanged: number
 }
+
+export type Role = 'owner' | 'planner' | 'coordinator' | 'catering' | 'viewer'
+export type Perm = 'view' | 'view_people' | 'view_private' | 'edit' | 'agent' | 'approve' | 'checkin' | 'catering' | 'team' | 'delete'
+
+export interface EventMeta { id: string; name: string; type: string; date: string; venue: string; city?: string; owner: string; created: number; role?: Role }
+export interface Member { email: string; role: Role; name: string; added?: number }
+export interface PlanVersion { version: number; label: string; by: string; at: number }
+export interface Proposal {
+  id: string; intent: string; label: string; note: string; event: EventState | null; r: SolveResult; d: Diff; reasons: Record<string, string>
+  status: 'VALIDATING' | 'AWAITING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'INVALID' | 'STALE'; mode: 'stepfunctions' | 'inline' | 'browser'
+  executionArn?: string | null; createdBy: string; created: number; decidedBy?: string
+}
+export interface EventPayload {
+  meta: EventMeta; role: Role; perms: Perm[]; state: EventState; approved: Assignments; version: number
+  proposal: Proposal | null; plans: PlanVersion[]; members: Member[]; workflow: string; bus: string | null
+}
+export interface ActivityItem { kind: 'event' | 'workflow' | string; title: string; actor: string; at: number; detail: Record<string, any> }
+export interface User { email: string; name: string; auth: 'cognito' | 'demo' | 'local' }

@@ -10,10 +10,11 @@ interface Props {
   selected: string | null
   onSelect: (id: string) => void
   planKey: string
+  stageLabel?: string
 }
 
 /** Top-down plan in metres: heat map from heaters, cold draught at the door, seats filling in after each solve. */
-export default function Floor2D({ st, assignments, movedTables, movedGuests, selected, onSelect, planKey }: Props) {
+export default function Floor2D({ st, assignments, movedTables, movedGuests, selected, onSelect, planKey, stageLabel = 'Stage' }: Props) {
   const { hall } = st
   const seatOrder = useMemo(() => {
     const order = new Map<string, number>()
@@ -32,12 +33,12 @@ export default function Floor2D({ st, assignments, movedTables, movedGuests, sel
       </defs>
       <rect x="0" y="0" width={hall.width} height={hall.depth} rx=".6" fill="var(--card)" stroke="var(--line)" strokeWidth=".08" />
       {st.heaters.filter(h => h.on).map(h => <circle key={'g' + h.id} cx={h.x} cy={h.y} r={h.kind === 'patio' ? 6 : 5} fill="url(#heat)" />)}
-      <circle cx={hall.entrance.x} cy={hall.depth} r="9" fill="url(#cold)" />
+      {hall.winter !== false && <circle cx={hall.entrance.x} cy={hall.depth} r="9" fill="url(#cold)" />}
       <rect x={hall.entrance.x - hall.entrance.width / 2} y={hall.depth - 0.15} width={hall.entrance.width} height=".3" fill="#38bdf8" />
-      <text x={hall.entrance.x} y={hall.depth + 1.3} fontSize=".75" textAnchor="middle" fill="#0ea5e9">ENTRANCE · cold draught</text>
+      <text x={hall.entrance.x} y={hall.depth + 1.3} fontSize=".75" textAnchor="middle" fill="#0ea5e9">{hall.winter !== false ? 'ENTRANCE · cold draught' : 'ENTRANCE'}</text>
 
       <rect x={hall.stage.x - hall.stage.w / 2} y={hall.stage.y - hall.stage.d / 2} width={hall.stage.w} height={hall.stage.d} rx="1.6" fill="var(--primary)" />
-      <text x={hall.stage.x} y={hall.stage.y + 0.3} fontSize=".9" textAnchor="middle" fill="var(--on-primary)" fontWeight="600">STAGE · MANDAP</text>
+      <text x={hall.stage.x} y={hall.stage.y + 0.3} fontSize=".9" textAnchor="middle" fill="var(--on-primary)" fontWeight="600">{stageLabel.toUpperCase()}</text>
       {hall.speakers.map((s, i) => <g key={i}><rect x={s.x - 0.35} y={s.y - 0.35} width=".7" height=".7" rx=".15" fill="var(--ink-2)" /><text x={s.x} y={s.y + 1.2} fontSize=".5" textAnchor="middle" fill="var(--ink-3)">speaker</text></g>)}
 
       {st.heaters.map(h => (

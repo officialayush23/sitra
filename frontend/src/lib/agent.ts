@@ -231,6 +231,7 @@ function explain(before: EventState, ev: EventState, d: Diff, r: SolveResult, no
       : conflicted.has(g) ? 'Kept apart from a conflicting guest' : 'Made room while keeping the household together'
   }
   for (const [g, t] of d.added) reasons[g] = `Seated at ${t} (${Math.round((T.get(t)?.warmth ?? 0) * 100)}% warmth)`
+  if (r.status !== 'FEASIBLE') return { reasons: {}, reply: `${note}, but I can't find a valid seating: ${r.validation.issues[0]} Nothing has changed.` }
   const ok = r.validation.hardViolations === 0, mv = d.moved.length
   const cold = ev.guests.filter(g => g.feelsCold && g.rsvp === 'accepted' && r.assignments[g.id])
   const warm = cold.filter(g => (T.get(r.assignments[g.id])?.warmth ?? 0) >= 0.5).length
