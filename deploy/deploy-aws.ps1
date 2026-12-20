@@ -1,7 +1,7 @@
 # SITRA -> AWS (ap-south-1). Creates or updates:
-#   S3 bucket (artifacts) · DynamoDB table (plan history + audit) · IAM role
-#   Lambda (FastAPI + OR-Tools, public Function URL) · Amplify Hosting (React app)
-#   Cognito (accounts) · EventBridge bus + CloudWatch Logs archive · Step Functions approval workflow
+#   S3 bucket (artifacts) | DynamoDB table (plan history + audit) | IAM role
+#   Lambda (FastAPI + OR-Tools, public Function URL) | Amplify Hosting (React app)
+#   Cognito (accounts) | EventBridge bus + CloudWatch Logs archive | Step Functions approval workflow
 # Prereq: run aws-setup.ps1 first (AWS CLI + `aws login` for profile "blackhaze").
 # Run:  powershell -ExecutionPolicy Bypass -File D:\GITHUB\sitra\deploy\deploy-aws.ps1
 
@@ -38,7 +38,8 @@ function Invoke-AwsCli([string[]]$a) {
     return $r.out
 }
 function Write-Json($path, $obj) {
-    [IO.File]::WriteAllText($path, ($obj | ConvertTo-Json -Depth 20 -Compress), (New-Object Text.UTF8Encoding($false)))
+    # -InputObject keeps one-item arrays as arrays (piping would unroll them in Windows PowerShell 5.1)
+    [IO.File]::WriteAllText($path, (ConvertTo-Json -InputObject $obj -Depth 20 -Compress), (New-Object Text.UTF8Encoding($false)))
 }
 function Uri-Path($p) { 'file://' + ($p -replace '\\', '/') }
 
@@ -268,6 +269,6 @@ $Site = "https://main.$AppId.amplifyapp.com"
 Step 'Done'
 Write-Host "App:  $Site" -ForegroundColor Green
 Write-Host "API:  $ApiUrl/api/v1/health" -ForegroundColor Green
-Write-Host "Data: DynamoDB table $Table · Lambda $Fn · bucket $Bucket"
-Write-Host "Auth: Cognito pool $PoolId · Events: EventBridge bus $Bus (archived to $LogGroup) · Workflow: Step Functions $StateMachine"
+Write-Host "Data: DynamoDB table $Table | Lambda $Fn | bucket $Bucket"
+Write-Host "Auth: Cognito pool $PoolId | Events: EventBridge bus $Bus (archived to $LogGroup) | Workflow: Step Functions $StateMachine"
 Write-Host 'Re-run this script any time to redeploy. Remove everything with destroy-aws.ps1.'
