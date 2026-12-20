@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SITRA · Intelligent Wedding Seating</title>
+<style>:root{--blue:#004B8D;--blue-2:#0066B3;--blue-50:#EAF2FA;--orange:#F5A623;--ink:#111;--ink-2:#4D4D4D;--ink-3:#757575;--line:#ECECEC;--bg:#F0F0F0;--card:#fff;--soft:#F5F5F5;
+--pass:#1F7A4D;--pass-bg:#E6F4EC;--fail:#C62828;--fail-bg:#FDECEC;--review:#A35F00;--review-bg:#FFF4E0;--nc:#5F6A78;--nc-bg:#EEF0F3;--radius:14px;--rc:26px;--hover:0 2px 4px rgba(16,24,40,.05),0 12px 28px rgba(16,24,40,.08)}
+.dark{--blue:#4D8FD1;--blue-2:#6FA6DC;--blue-50:rgba(77,143,209,.16);--ink:#F2F2F2;--ink-2:#A1A1A6;--ink-3:#8E8E93;--line:rgba(255,255,255,.08);--bg:#0B0B0C;--card:#161618;--soft:#1E1E21;
+--pass:#4ADE80;--pass-bg:rgba(74,222,128,.14);--fail:#FB7185;--fail-bg:rgba(251,113,133,.16);--review:#FBBF24;--review-bg:rgba(251,191,36,.14);--nc:#A1A1A6;--nc-bg:rgba(255,255,255,.06)}
+*{box-sizing:border-box}body{margin:0;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);transition:background .2s}
+header{display:flex;align-items:center;gap:12px;padding:16px 20px 4px}
+.logo{width:48px;height:48px;border-radius:50%;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px}
+header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.5px}header p{margin:0;color:var(--ink-3);font-size:13px}
+.chipbar{margin-left:auto;display:flex;gap:8px;align-items:center}
+.chip{height:40px;display:flex;align-items:center;gap:8px;border-radius:999px;background:var(--card);padding:0 16px;font-size:13px;color:var(--ink-2)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--pass)}
+.iconbtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-size:16px;padding:0;text-align:center;margin:0}
+.wrap{display:grid;grid-template-columns:310px 1fr 380px;gap:14px;padding:14px 20px 24px;max-width:1680px;margin:auto}
+.card{background:var(--card);border-radius:var(--rc);padding:20px;transition:box-shadow .2s}.card:hover{box-shadow:var(--hover)}
+h2{font-size:15px;font-weight:600;margin:0 0 12px;color:var(--ink)}
+button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:9px 14px;cursor:pointer;width:100%;text-align:left;margin-bottom:8px;transition:background .15s,border-color .15s}
+button:hover{background:var(--soft)}button.primary{background:var(--blue);color:#fff;border-color:var(--blue);text-align:center;font-weight:600}button.primary:hover{background:var(--blue-2)}
+button.ok{background:var(--pass);color:#fff;border-color:var(--pass);text-align:center;font-weight:600}
+select,input,textarea{font:inherit;font-size:13px;width:100%;padding:9px 14px;border:1px solid var(--line);border-radius:var(--radius);margin-bottom:8px;background:var(--card);color:var(--ink);outline:none}
+select:focus,input:focus,textarea:focus{border-color:var(--blue-2)}
+label.small{display:block;margin-bottom:4px}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border-radius:20px;padding:14px 16px}.stat b{display:block;font-size:26px;font-weight:600}.stat>span{font-size:12px;color:var(--ink-3)}
+svg{width:100%;height:auto;background:var(--soft);border-radius:18px}
+.tbl{cursor:pointer}.tbl:hover circle{stroke:var(--blue-2);stroke-width:3}
+.log{max-height:240px;overflow:auto;font-size:12px}.log div{padding:8px 0;border-bottom:1px solid var(--line);color:var(--ink-2)}
+.log time{font-family:Consolas,ui-monospace,monospace;color:var(--ink-3);margin-right:6px}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--nc-bg);color:var(--nc);margin:1px}
+.pass{background:var(--pass-bg);color:var(--pass)}.fail{background:var(--fail-bg);color:var(--fail)}.review{background:var(--review-bg);color:var(--review)}.info{background:var(--blue-50);color:var(--blue)}
+.bad{color:var(--fail)}.good{color:var(--pass)}
+.proposal{outline:2px solid var(--orange)}
+.small{font-size:12px;color:var(--ink-3);line-height:1.5}
+table.g{width:100%;font-size:13px;border-collapse:collapse}table.g td{padding:7px 2px;border-bottom:1px solid var(--line)}
+.legend{margin-bottom:8px}.legend span{font-size:12px;margin-right:12px;color:var(--ink-3)}
+.mono{font-family:Consolas,ui-monospace,monospace}
+.stack>.card{margin-bottom:14px}
+@media(max-width:1100px){.wrap{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">S</div>
+  <div><h1>SITRA</h1><p>Intelligent wedding seating &amp; disruption orchestration</p></div>
+  <div class="chipbar">
+    <span class="chip" id="evname">Mehta – Patil Wedding · Pune</span>
+    <span class="chip"><span class="dot" id="engdot"></span><span id="engtxt">Solver ready</span></span>
+    <button class="iconbtn" id="theme" aria-label="Toggle dark mode">◐</button>
+  </div>
+</header>
+<div class="wrap">
+  <!-- LEFT: setup + disruptions -->
+  <div class="stack">
+    <div class="card">
+      <h2>1 · Event setup</h2>
+      <label class="small">Guests</label>
+      <select id="size"><option value="120">120 guests (demo)</option><option value="250">250 guests</option><option value="400">400 guests</option></select>
+      <button class="primary" id="gen">Generate seating plan</button>
+      <p class="small">Households sit together. Conflicts never share a table. Wheelchair users get accessible tables. Seniors go near the stage, away from speakers.</p>
+    </div>
+    <div class="card">
+      <h2>2 · Seating rules (plain language)</h2>
+      <textarea id="nl" rows="2" placeholder="e.g. keep Uncle Rajesh Patil and Amit Patil apart"></textarea>
+      <button id="nlgo">Add rule</button>
+      <div id="nlout" class="small"></div>
+    </div>
+    <div class="card">
+      <h2>3 · Live disruptions</h2>
+      <button id="d-cancel">❌ A household cancels last minute</button>
+      <select id="tsel"></select>
+      <button id="d-table">⚡ Table becomes unavailable</button>
+      <button id="d-walk">🚶 5 unexpected guests arrive (incl. a couple)</button>
+      <button id="d-wheel">♿ A guest now needs wheelchair access</button>
+      <p class="small">Each disruption re-optimizes from the approved plan, moving as few guests as possible, then waits for your approval.</p>
+    </div>
+  </div>
+
+  <!-- CENTER: stats + floor plan -->
+  <div>
+    <div class="stats">
+      <div class="stat"><b id="s-guests">–</b><span>Confirmed guests</span></div>
+      <div class="stat"><b id="s-tables">–</b><span>Active tables</span></div>
+      <div class="stat"><b id="s-hard">–</b><span>Hard-rule violations</span></div>
+      <div class="stat"><b id="s-score">–</b><span>Comfort penalty (lower is better)</span></div>
+      <div class="stat"><b id="s-ver">–</b><span>Plan version</span></div>
+    </div>
+    <div class="card">
+      <h2>Floor plan <span class="small" id="plantag"></span></h2>
+      <div class="legend"><span>🟥 Stage</span><span>♿ accessible table</span><span>🔊 speaker zone</span><span style="color:var(--orange)">● moved in proposal</span></div>
+      <svg id="floor" viewBox="0 0 900 600"></svg>
+      <input id="search" placeholder="Find a guest… (e.g. Mehta)">
+      <div id="found" class="small"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT: proposal, table detail, catering, audit -->
+  <div class="stack">
+    <div class="card proposal" id="propcard" style="display:none">
+      <h2>Proposed change · needs approval</h2>
+      <div id="propbody"></div>
+      <div style="display:flex;gap:8px"><button class="ok" id="approve">Approve</button><button id="reject" style="text-align:center">Reject</button></div>
+    </div>
+    <div class="card">
+      <h2 id="tdtitle">Table details</h2>
+      <div id="tdetail" class="small">Click a table on the floor plan.</div>
+    </div>
+    <div class="card">
+      <h2>Catering</h2>
+      <div id="catering" class="small"></div>
+    </div>
+    <div class="card">
+      <h2>Audit trail</h2>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+</div>
+<script src="solver.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
