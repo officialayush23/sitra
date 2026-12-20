@@ -4,3 +4,4 @@ pydantic>=2.9
 ortools>=9.11
 mangum>=0.19
 langgraph>=0.2
+pyjwt[crypto]>=2.8

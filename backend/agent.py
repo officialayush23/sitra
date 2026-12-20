@@ -93,6 +93,10 @@ def names_in_text(text: str, guests: list[dict]) -> list[dict]:
 
 def compute_warmth(event: dict) -> None:
     hall = event["hall"]
+    if hall.get("winter") is False:  # indoor / non-winter event: every table is comfortable
+        for t in event["tables"]:
+            t["warmth"] = 1.0
+        return
     for t in event["tables"]:
         heat = 0.0
         for h in event["heaters"]:
@@ -488,7 +492,10 @@ def node_explain(state: AgentState) -> AgentState:
     for g, t in d["added"]:
         reasons[g] = f"Seated at {t} ({round(tables[t]['warmth'] * 100)}% warmth)"
     res = state["result"]
-    ok = res["validation"]["hardViolations"] == 0
+    ok = res["validation"]["hardViolations"] == 0 and res["status"] == "FEASIBLE"
+    if res["status"] != "FEASIBLE":
+        return {"reasons": {}, "reply": f"{state['change_note']}, but I can't find a valid seating: {res['validation']['issues'][0]} Nothing has changed.",
+                "trace": _trace(state, "explain", t0, "infeasible")}
     cold = [g for g in ev["guests"] if g.get("feelsCold") and g.get("rsvp") == "accepted" and g["id"] in res["assignments"]]
     warm = sum(1 for g in cold if tables[res["assignments"][g["id"]]]["warmth"] >= 0.5)
     moved = len(d["moved"])

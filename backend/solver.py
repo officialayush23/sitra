@@ -62,6 +62,13 @@ def solve(state: EventState, previous: dict[str, str] | None = None, time_limit:
         u["wheelchair"] |= g.wheelchair
     U = list(units)
     tables = [t for t in state.tables if t.active]
+    seats, people = sum(t.capacity for t in tables), sum(u["size"] for u in units.values())
+    if people > seats:  # no seating can work; say why instead of searching
+        return {"status": "INFEASIBLE", "optimal": False, "assignments": previous or {}, "score": 0,
+                "breakdown": {"warmth": 0, "social": 0, "stage": 0, "disruption": 0},
+                "validation": {"hardViolations": 1, "unassigned": people - seats,
+                               "issues": [f"Not enough seats: {people} guests for {seats} seats. Reopen a table or add one."]},
+                "ms": int((time.perf_counter() - t0) * 1000)}
     unit_of = {gid: uid for uid in U for gid in units[uid]["guests"]}
 
     m = cp_model.CpModel()
@@ -118,7 +125,7 @@ def solve(state: EventState, previous: dict[str, str] | None = None, time_limit:
         label = "INFEASIBLE" if status == cp_model.INFEASIBLE else "UNKNOWN"
         return {"status": label, "assignments": previous or {}, "score": 0,
                 "breakdown": {"warmth": 0, "social": 0, "stage": 0, "disruption": 0},
-                "validation": {"hardViolations": 0, "unassigned": 0, "issues": [f"Solver returned {label}; the approved plan is kept."]},
+                "validation": {"hardViolations": 1, "unassigned": 0, "issues": [f"No seating satisfies every rule ({label.lower()}); the approved plan is kept."]},
                 "ms": ms}
 
     assignments = {}
