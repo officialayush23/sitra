@@ -1,0 +1,189 @@
+# SITRA -> AWS (ap-south-1). Creates or updates:
+#   S3 bucket (artifacts) · DynamoDB table (plan history + audit) · IAM role
+#   Lambda (FastAPI + OR-Tools, public Function URL) · Amplify Hosting (React app)
+# Prereq: run aws-setup.ps1 first (AWS CLI + `aws login` for profile "blackhaze").
+# Run:  powershell -ExecutionPolicy Bypass -File D:\GITHUB\sitra\deploy\deploy-aws.ps1
+
+param(
+    [string]$Profile_ = 'blackhaze',
+    [string]$Region   = 'ap-south-1',
+    [string]$Name     = 'sitra',
+    [string]$BedrockModel = 'apac.amazon.nova-lite-v1:0'
+)
+$ErrorActionPreference = 'Stop'
+$env:AWS_PAGER = ''   # never stop at a '-- More --' prompt
+$env:PYTHONIOENCODING = 'utf-8'; $env:PYTHONUTF8 = '1'
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
+# Pick up the AWS CLI even if it was installed after this terminal was opened.
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
+foreach ($d in "$env:LOCALAPPDATA\Programs\Amazon\AWSCLIV2", "$env:ProgramFiles\Amazon\AWSCLIV2") {
+    if ((Test-Path "$d\aws.exe") -and -not (Get-Command aws -ErrorAction SilentlyContinue)) { $env:Path = "$d;$env:Path" }
+}
+if (-not (Get-Command aws -ErrorAction SilentlyContinue)) { throw 'AWS CLI not found. Run aws-setup.ps1 first, then open a new terminal.' }
+$Here = $PSScriptRoot
+$Tmp  = Join-Path $env:TEMP "sitra-deploy"
+New-Item -ItemType Directory -Force -Path $Tmp | Out-Null
+
+function Step($m) { Write-Host "`n=== $m ===" -ForegroundColor Cyan }
+function Invoke-AwsTry([string[]]$a) {
+    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    $out = & aws @a --profile $Profile_ --region $Region 2>&1
+    $code = $LASTEXITCODE; $ErrorActionPreference = $old
+    return @{ code = $code; out = ($out | Out-String).Trim() }
+}
+function Invoke-AwsCli([string[]]$a) {
+    $r = Invoke-AwsTry $a
+    if ($r.code -ne 0) { throw "aws $($a -join ' ') failed:`n$($r.out)" }
+    return $r.out
+}
+function Write-Json($path, $obj) {
+    [IO.File]::WriteAllText($path, ($obj | ConvertTo-Json -Depth 20 -Compress), (New-Object Text.UTF8Encoding($false)))
+}
+function Uri-Path($p) { 'file://' + ($p -replace '\\', '/') }
+
+# The Lambda package ships in parts (each under 25 MB); join them if needed.
+$lambdaZip = Join-Path $Here 'sitra-lambda.zip'
+$parts = Get-ChildItem -Path $Here -Filter 'sitra-lambda.zip.part*' | Sort-Object Name
+if ($parts) {   # always rebuild from the parts so a stale zip is never deployed
+    $outStream = [IO.File]::Create($lambdaZip)
+    foreach ($p in $parts) { $bytes = [IO.File]::ReadAllBytes($p.FullName); $outStream.Write($bytes, 0, $bytes.Length) }
+    $outStream.Close()
+    Write-Host "Joined $($parts.Count) parts into sitra-lambda.zip"
+}
+foreach ($f in 'sitra-lambda.zip', 'frontend-dist.zip') {
+    if (-not (Test-Path (Join-Path $Here $f))) { throw "Missing $Here\$f" }
+}
+
+Step 'Checking AWS identity'
+$Account = Invoke-AwsCli @('sts', 'get-caller-identity', '--query', 'Account', '--output', 'text')
+Write-Host "Account $Account, region $Region, profile $Profile_"
+
+# ---------------------------------------------------------------- S3
+Step 'S3: artifact bucket'
+$Bucket = "$Name-artifacts-$Account-$Region"
+if ((Invoke-AwsTry @('s3api', 'head-bucket', '--bucket', $Bucket)).code -ne 0) {
+    if ($Region -eq 'us-east-1') { Invoke-AwsCli @('s3api', 'create-bucket', '--bucket', $Bucket) | Out-Null }
+    else { Invoke-AwsCli @('s3api', 'create-bucket', '--bucket', $Bucket, '--create-bucket-configuration', "LocationConstraint=$Region") | Out-Null }
+    Write-Host "Created $Bucket"
+} else { Write-Host "Using $Bucket" }
+$Key = "lambda/sitra-lambda-$(Get-Date -Format yyyyMMddHHmmss).zip"
+Invoke-AwsCli @('s3', 'cp', (Join-Path $Here 'sitra-lambda.zip'), "s3://$Bucket/$Key") | Out-Null
+Write-Host "Uploaded Lambda package to s3://$Bucket/$Key"
+
+# ---------------------------------------------------------------- DynamoDB
+Step 'DynamoDB: plan history table'
+$Table = "$Name-plans"
+if ((Invoke-AwsTry @('dynamodb', 'describe-table', '--table-name', $Table)).code -ne 0) {
+    Invoke-AwsCli @('dynamodb', 'create-table', '--table-name', $Table,
+        '--attribute-definitions', 'AttributeName=pk,AttributeType=S', 'AttributeName=sk,AttributeType=S',
+        '--key-schema', 'AttributeName=pk,KeyType=HASH', 'AttributeName=sk,KeyType=RANGE',
+        '--billing-mode', 'PAY_PER_REQUEST') | Out-Null
+    Invoke-AwsCli @('dynamodb', 'wait', 'table-exists', '--table-name', $Table) | Out-Null
+    Write-Host "Created $Table"
+} else { Write-Host "Using $Table" }
+$TableArn = Invoke-AwsCli @('dynamodb', 'describe-table', '--table-name', $Table, '--query', 'Table.TableArn', '--output', 'text')
+
+# ---------------------------------------------------------------- IAM
+Step 'IAM: Lambda execution role'
+$Role = "$Name-lambda-role"
+$newRole = $false
+if ((Invoke-AwsTry @('iam', 'get-role', '--role-name', $Role)).code -ne 0) {
+    $trust = Join-Path $Tmp 'trust.json'
+    Write-Json $trust @{ Version = '2012-10-17'; Statement = @(@{ Effect = 'Allow'; Principal = @{ Service = 'lambda.amazonaws.com' }; Action = 'sts:AssumeRole' }) }
+    Invoke-AwsCli @('iam', 'create-role', '--role-name', $Role, '--assume-role-policy-document', (Uri-Path $trust)) | Out-Null
+    $newRole = $true
+    Write-Host "Created $Role"
+}
+Invoke-AwsCli @('iam', 'attach-role-policy', '--role-name', $Role, '--policy-arn', 'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole') | Out-Null
+$inline = Join-Path $Tmp 'inline.json'
+Write-Json $inline @{ Version = '2012-10-17'; Statement = @(
+    @{ Effect = 'Allow'; Action = @('dynamodb:PutItem', 'dynamodb:Query', 'dynamodb:GetItem'); Resource = $TableArn },
+    @{ Effect = 'Allow'; Action = @('bedrock:InvokeModel', 'bedrock:Converse'); Resource = '*' }
+) }
+Invoke-AwsCli @('iam', 'put-role-policy', '--role-name', $Role, '--policy-name', "$Name-app", '--policy-document', (Uri-Path $inline)) | Out-Null
+$RoleArn = Invoke-AwsCli @('iam', 'get-role', '--role-name', $Role, '--query', 'Role.Arn', '--output', 'text')
+if ($newRole) { Write-Host 'Waiting 15 s for the new role to propagate...'; Start-Sleep -Seconds 15 }
+
+# ---------------------------------------------------------------- Lambda
+Step 'Lambda: FastAPI + OR-Tools solver'
+$Fn = "$Name-api"
+$envFile = Join-Path $Tmp 'env.json'
+$vars = @{ SITRA_TABLE = $Table; SOLVER_WORKERS = '2'; SITRA_USE_BEDROCK = '1'; BEDROCK_MODEL_ID = $BedrockModel }
+# Sarvam AI fallback: read backend\.env (gitignored). The key is never printed.
+$dotenv = Join-Path (Split-Path $Here -Parent) 'backend\.env'
+if (Test-Path $dotenv) {
+    foreach ($line in Get-Content $dotenv) {
+        if ($line -match '^\s*(SARVAM_API_KEY|SARVAM_MODEL)\s*=\s*(.+?)\s*$') { $vars[$Matches[1]] = $Matches[2].Trim('"', "'") }
+    }
+}
+if ($vars.ContainsKey('SARVAM_API_KEY')) { Write-Host 'Sarvam fallback: key found in backend\.env' } else { Write-Host 'Sarvam fallback: no key in backend\.env (Bedrock + patterns only)' }
+Write-Json $envFile @{ Variables = $vars }
+if ((Invoke-AwsTry @('lambda', 'get-function', '--function-name', $Fn)).code -ne 0) {
+    Invoke-AwsCli @('lambda', 'create-function', '--function-name', $Fn, '--runtime', 'python3.12', '--architectures', 'x86_64',
+        '--handler', 'main.handler', '--role', $RoleArn, '--code', "S3Bucket=$Bucket,S3Key=$Key",
+        '--timeout', '60', '--memory-size', '3008', '--environment', (Uri-Path $envFile)) | Out-Null
+    Write-Host "Created $Fn"
+} else {
+    Invoke-AwsCli @('lambda', 'update-function-code', '--function-name', $Fn, '--s3-bucket', $Bucket, '--s3-key', $Key) | Out-Null
+    Invoke-AwsCli @('lambda', 'wait', 'function-updated-v2', '--function-name', $Fn) | Out-Null
+    Invoke-AwsCli @('lambda', 'update-function-configuration', '--function-name', $Fn, '--timeout', '60', '--memory-size', '3008', '--environment', (Uri-Path $envFile)) | Out-Null
+    Write-Host "Updated $Fn"
+}
+Remove-Item $envFile -Force -ErrorAction SilentlyContinue
+Invoke-AwsCli @('lambda', 'wait', 'function-active-v2', '--function-name', $Fn) | Out-Null
+Invoke-AwsCli @('lambda', 'wait', 'function-updated-v2', '--function-name', $Fn) | Out-Null
+
+if ((Invoke-AwsTry @('lambda', 'get-function-url-config', '--function-name', $Fn)).code -ne 0) {
+    Invoke-AwsCli @('lambda', 'create-function-url-config', '--function-name', $Fn, '--auth-type', 'NONE') | Out-Null
+}
+# Public access to the Function URL (both statements; the second is required on newer accounts)
+Invoke-AwsTry @('lambda', 'add-permission', '--function-name', $Fn, '--statement-id', 'PublicUrl', '--action', 'lambda:InvokeFunctionUrl',
+    '--principal', '*', '--function-url-auth-type', 'NONE') | Out-Null
+Invoke-AwsTry @('lambda', 'add-permission', '--function-name', $Fn, '--statement-id', 'PublicUrlInvoke', '--action', 'lambda:InvokeFunction',
+    '--principal', '*', '--invoked-via-function-url') | Out-Null
+$ApiUrl = (Invoke-AwsCli @('lambda', 'get-function-url-config', '--function-name', $Fn, '--query', 'FunctionUrl', '--output', 'text')).TrimEnd('/')
+Write-Host "API: $ApiUrl"
+
+Step 'Warming up and checking the API'
+try {
+    $h = Invoke-RestMethod -Uri "$ApiUrl/api/v1/health" -TimeoutSec 60
+    Write-Host ("Health: " + ($h | ConvertTo-Json -Compress)) -ForegroundColor Green
+} catch { Write-Warning "Health check failed: $($_.Exception.Message). The app still works in browser mode; check CloudWatch logs for $Fn." }
+
+# ---------------------------------------------------------------- Amplify
+Step 'Amplify Hosting: React front end'
+$AppId = Invoke-AwsCli @('amplify', 'list-apps', '--query', "apps[?name=='$Name'].appId | [0]", '--output', 'text')
+if (-not $AppId -or $AppId -eq 'None') {
+    $AppId = Invoke-AwsCli @('amplify', 'create-app', '--name', $Name, '--platform', 'WEB', '--query', 'app.appId', '--output', 'text')
+    Write-Host "Created Amplify app $AppId"
+}
+if ((Invoke-AwsTry @('amplify', 'get-branch', '--app-id', $AppId, '--branch-name', 'main')).code -ne 0) {
+    Invoke-AwsCli @('amplify', 'create-branch', '--app-id', $AppId, '--branch-name', 'main', '--stage', 'PRODUCTION') | Out-Null
+}
+
+# Add config.json (API URL) into the prebuilt site zip
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$siteZip = Join-Path $Tmp 'site.zip'
+Copy-Item (Join-Path $Here 'frontend-dist.zip') $siteZip -Force
+$zip = [IO.Compression.ZipFile]::Open($siteZip, 'Update')
+$old = $zip.GetEntry('config.json'); if ($old) { $old.Delete() }
+$w = New-Object IO.StreamWriter(($zip.CreateEntry('config.json')).Open())
+$w.Write((@{ apiUrl = $ApiUrl; region = $Region } | ConvertTo-Json -Compress)); $w.Close(); $zip.Dispose()
+
+$dep = (Invoke-AwsCli @('amplify', 'create-deployment', '--app-id', $AppId, '--branch-name', 'main', '--output', 'json')) | ConvertFrom-Json
+Invoke-WebRequest -Uri $dep.zipUploadUrl -Method Put -InFile $siteZip -ContentType 'application/zip' -UseBasicParsing | Out-Null
+Invoke-AwsCli @('amplify', 'start-deployment', '--app-id', $AppId, '--branch-name', 'main', '--job-id', $dep.jobId) | Out-Null
+Write-Host 'Deploying site...'
+do {
+    Start-Sleep -Seconds 5
+    $status = Invoke-AwsCli @('amplify', 'get-job', '--app-id', $AppId, '--branch-name', 'main', '--job-id', $dep.jobId, '--query', 'job.summary.status', '--output', 'text')
+    Write-Host "  $status"
+} while ($status -in @('PENDING', 'PROVISIONING', 'RUNNING'))
+if ($status -ne 'SUCCEED') { throw "Amplify deployment ended with $status" }
+
+$Site = "https://main.$AppId.amplifyapp.com"
+Step 'Done'
+Write-Host "App:  $Site" -ForegroundColor Green
+Write-Host "API:  $ApiUrl/api/v1/health" -ForegroundColor Green
+Write-Host "Data: DynamoDB table $Table · Lambda $Fn · bucket $Bucket"
+Write-Host 'Re-run this script any time to redeploy. Remove everything with destroy-aws.ps1.'
