@@ -1,46 +1,75 @@
-# SITRA · Winter wedding seating & disruption orchestration
+# SITRA · Seating and live operations for every event
 
-Seats hundreds of wedding guests without breaking hard rules (households together, feuding relatives apart, wheelchair access), keeps cold-sensitive guests near heaters and away from the door, and re-plans live disruptions (heater trips, cancellations, closed tables, walk-ins) while moving as few people as possible. Every change waits for organizer approval.
+SITRA plans who sits where at weddings, conferences, corporate dinners, college fests and family functions, and keeps the plan working on the day. Organizers tell an AI agent what changed ("the heater near table 4 tripped", "Kulkarni parivar nahi aa raha", "keep Rajesh and Amit apart"). A constraint solver re-plans while moving as few people as possible, and nothing changes until a planner approves.
 
-## Run
+## What's in it
+
+- **Events of any type**, each with its own team and roles:
+
+  | Role | Can do |
+  |---|---|
+  | owner | everything, including the team |
+  | planner | edits guests, rules and venue; approves plans |
+  | coordinator | talks to the agent; checks guests in |
+  | catering | sees meals per table only |
+  | viewer | read-only |
+
+- **Agent (LangGraph):** understand → resolve names → clarify / answer / apply → CP-SAT optimize → validate → explain. Language understanding uses Amazon Bedrock, then Sarvam AI, then a pattern parser, so it always works.
+- **Solver (OR-Tools CP-SAT):**
+  - Hard rules: households together, conflicts apart, wheelchair access, table capacity.
+  - Soft rules: warmth near heaters, elders near the stage, friends together, fewest moves.
+- **Workflow:** every change is a proposal that runs validate → wait for human approval → commit → announce (AWS Step Functions with a task-token callback).
+- **Domain events:** guest cancelled, table closed, plan approved, checked in, and so on, go to Amazon EventBridge and are archived in CloudWatch Logs. They also appear in the Activity tab.
+- **UI:** Agent chat (voice in and out), Hall (2D heat map, table cards, 3D), Guests (edit, CSV import), Rules, Venue (tables, heaters), Check-in, Catering (printable), Team, Activity, and plan versions. Frosted-glass theme, light and dark, phone layout.
+
+## Run locally
 
 ```bash
-# backend (FastAPI + OR-Tools CP-SAT)
+# backend
 cd backend
-python -m venv .venv && .venv\Scripts\activate   # Windows
+python -m venv .venv && .venv\Scripts\activate          # Windows
 pip install -r requirements.txt
+set SITRA_LOCAL_DB=sitra-db.json                          # optional: keep data between restarts
 uvicorn main:app --reload --port 8000
 
-# frontend (React + TypeScript + Vite)
+# frontend
 cd frontend
 npm install
-npm run dev            # browser solver by default
-# set VITE_API_URL=http://localhost:8000 to solve on the backend
+set VITE_API_URL=http://localhost:8000
+npm run dev
 ```
 
-## Structure
-- `frontend/` React + TS: 2D seating plan with heat/draught map, Three.js 3D preview, disruption panel, agent pipeline, approval flow, catering, audit trail
-- `frontend/src/lib/solver.ts` browser solver (mirrors the backend objective)
-- `backend/solver.py` CP-SAT model: hard constraints + weighted warmth / stage / social / minimum-disruption objective
-- `backend/main.py` API (also the Lambda handler via Mangum): `GET /api/v1/health`, `POST /api/v1/solve`, `POST /api/v1/validate`, `POST /api/v1/rules/interpret`, `POST/GET /api/v1/records`
-- `backend/rules.py` Bedrock rule interpreter with name resolution and clarification
-- `backend/store.py` DynamoDB plan history (in-memory when run locally)
-- `deploy/` AWS deploy and teardown scripts
+- **Without Cognito configured,** sign-in is a demo sign-in: pick a name, or one of the sample team members to try each role.
+- **Without `VITE_API_URL`,** the whole app runs in the browser (data in localStorage).
+- **`backend/.env`** (gitignored) can hold `SARVAM_API_KEY` for the language fallback.
 
 ## Deploy on AWS (ap-south-1)
-1. Run `aws-setup.ps1` once (AWS CLI + `aws login` as profile `blackhaze`).
+
+1. Run `aws-setup.ps1` once (AWS CLI, `aws login` as profile `blackhaze`).
 2. Run `powershell -ExecutionPolicy Bypass -File deploy\deploy-aws.ps1`.
 
-It creates or updates:
-- **S3**: deployment artifacts
-- **DynamoDB** `sitra-plans`: approved plan versions and audit records
-- **IAM** role for the function
-- **Lambda** `sitra-api`: FastAPI + OR-Tools CP-SAT, public Function URL
-- **Bedrock** (Converse API): plain-language rule interpretation, with a pattern-parser fallback
-- **Amplify Hosting**: the React app, with `config.json` pointing at the Lambda URL
+| Service | Use |
+|---|---|
+| Amazon Cognito | user pool and web client for sign-up and sign-in |
+| AWS Lambda | FastAPI + LangGraph + OR-Tools; also runs the Step Functions tasks |
+| Amazon DynamoDB | `sitra-plans`: events, members, state, plan versions, activity |
+| AWS Step Functions | `sitra-plan-approval` (see `deploy/statemachine.asl.json`) |
+| Amazon EventBridge | `sitra-bus` → CloudWatch Logs `/aws/events/sitra` |
+| Amazon Bedrock | intent understanding (Amazon Nova Lite) |
+| AWS Amplify Hosting | the React app, with `config.json` pointing at the API and Cognito |
+| Amazon S3 / AWS IAM | deployment artifacts / least-privilege roles |
 
-It prints the app URL at the end. Re-run to redeploy; `deploy\destroy-aws.ps1` removes everything.
-The two zips in `deploy/` are build outputs (gitignored). Rebuild the front end with `npm run build` in `frontend/`.
+Re-run the script to redeploy. `deploy\destroy-aws.ps1` removes everything.
+The zips in `deploy/` are build outputs (gitignored). To rebuild the front end, run `npm run build` in `frontend/`.
 
-## Deploy (Vercel, front end only)
-Root directory `frontend`, framework preset Vite. Without a backend the app solves in the browser.
+## API (all under `/api/v1`)
+
+- `GET /health`, `GET /me`, `GET /roles`, `GET /agent/graph`
+- `POST /events`; `GET`, `PATCH` and `DELETE /events/{id}`
+- `PUT /events/{id}/state`, `POST /events/{id}/replan`
+- `POST /events/{id}/agent`
+- `POST /events/{id}/proposal/approve` and `/proposal/reject`
+- `POST /events/{id}/checkin`, `GET /events/{id}/activity`
+- `POST /events/{id}/members`, `DELETE /events/{id}/members/{email}`
+
+Production requests need `Authorization: Bearer <Cognito ID token>`. Local development uses `X-Demo-User: email|Name`.
