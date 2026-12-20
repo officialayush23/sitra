@@ -1,0 +1,6 @@
+fastapi>=0.115
+uvicorn[standard]>=0.32
+pydantic>=2.9
+ortools>=9.11
+mangum>=0.19
+langgraph>=0.2
