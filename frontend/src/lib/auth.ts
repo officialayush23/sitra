@@ -61,6 +61,14 @@ export const authApi = {
     write({ user }); return user
   },
   signOut() { write(null) },
+  /** Public demo: a private sandbox per browser, no sign-up. Same sandbox id across role switches. */
+  startDemo(role: 'owner' | 'planner' | 'coordinator' | 'catering' | 'viewer' = 'owner'): User {
+    let sid = ''
+    try { sid = localStorage.getItem('sitra-demo-sid') || '' } catch { /* ignore */ }
+    if (!/^[a-z0-9]{10}$/.test(sid)) { sid = Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join(''); try { localStorage.setItem('sitra-demo-sid', sid) } catch { /* ignore */ } }
+    const label = role[0].toUpperCase() + role.slice(1)
+    return this.demoSignIn(`Demo ${label}`, `${role}-${sid}@demo.sitra`)
+  },
   /** Headers for the API; refreshes the Cognito ID token when it is about to expire. */
   async headers(): Promise<Record<string, string>> {
     const s = read()
@@ -76,3 +84,7 @@ export const authApi = {
     return { Authorization: `Bearer ${s.idToken}` }
   },
 }
+
+export const DEMO_RE = /^(owner|planner|coordinator|catering|viewer)-([a-z0-9]{6,16})@demo\.sitra$/
+export const isDemoUser = (u: User | null) => !!u && DEMO_RE.test(u.email)
+export const demoSid = (u: User) => u.email.match(DEMO_RE)?.[2] ?? ''

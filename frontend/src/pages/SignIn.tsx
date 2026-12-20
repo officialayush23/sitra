@@ -44,6 +44,11 @@ export default function SignIn({ onSignedIn }: { onSignedIn: (u: User) => void }
             <p className="small" style={{ marginTop: 14, textAlign: 'center' }}>Secured by Amazon Cognito</p>
           </form>
         )}
+        {mode && <div className="demo-cta">
+          <div className="or"><span>or</span></div>
+          <button className="btn wide" onClick={() => onSignedIn(authApi.startDemo('owner'))}>✦ Try the live demo · no sign-up</button>
+          <p className="small" style={{ textAlign: 'center', marginTop: 6 }}>Your own private sandbox with a sample winter wedding and full owner access. Switch roles any time.</p>
+        </div>}
         {mode === 'demo' && (
           <>
             <div className="pill review" style={{ margin: '4px 0 12px' }}>Demo sign-in · no password needed</div>

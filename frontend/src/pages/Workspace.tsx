@@ -7,6 +7,7 @@ import { computeWarmth } from '../lib/venue'
 import { validate } from '../lib/solver'
 import { seatsFor } from '../lib/seats'
 import { useSpeechInput, useSpeechOutput } from '../lib/speech'
+import { authApi, isDemoUser } from '../lib/auth'
 import Floor2D from '../components/Floor2D'
 import AgentGraph from '../components/AgentGraph'
 import { Empty, ProposalCard, TablesGrid, fmtTime, isPending, shownPlan } from '../components/Shared'
@@ -226,7 +227,11 @@ export default function Workspace({ be, user, id, health, onBack, dark, setDark,
           <div className="title" style={{ minWidth: 0 }}><h1 className="ellipsis">{d.meta.name}</h1><p className="ellipsis">{t.name}{d.meta.date ? ` · ${new Date(d.meta.date).toLocaleDateString([], { day: 'numeric', month: 'short' })}` : ''}{d.meta.venue ? ` · ${d.meta.venue}` : ''}</p></div>
           <div className="chips">
             <span className="chip hideSm"><span className="dot" style={{ background: health ? 'var(--pass)' : 'var(--nc)' }} />{health?.runtime === 'aws-lambda' ? 'AWS' : health?.runtime === 'browser' ? 'This browser' : 'Server'}</span>
-            <span className={`chip role-${d.role}`}>{ROLE_INFO[d.role].label}</span>
+            {isDemoUser(user)
+              ? <select className={`chip rolesel role-${d.role}`} aria-label="Try another role" value={d.role} onChange={e => { authApi.startDemo(e.target.value as Role); location.reload() }}>
+                  {(['owner', 'planner', 'coordinator', 'catering', 'viewer'] as Role[]).map(r => <option key={r} value={r}>{`Demo · ${ROLE_INFO[r].label}`}</option>)}
+                </select>
+              : <span className={`chip role-${d.role}`}>{ROLE_INFO[d.role].label}</span>}
             <button className="iconbtn" aria-label="Toggle dark mode" onClick={() => setDark(x => !x)}>{dark ? '☀' : '☾'}</button>
             <button className="chip signout" aria-label="Sign out" title={`Signed in as ${user.email}`} onClick={onSignOut}>Sign out</button>
           </div>

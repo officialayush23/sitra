@@ -6,6 +6,7 @@ Without them (local development), `X-Demo-User: email|Name` identifies the calle
 from __future__ import annotations
 
 import os
+import re
 from functools import lru_cache
 
 from fastapi import Header, HTTPException
@@ -37,8 +38,25 @@ def verify_token(token: str) -> dict:
     return claims
 
 
+# Public demo: each visitor gets a private sandbox identity like owner-k3j9x2ab@demo.sitra (no sign-up).
+DEMO_RE = re.compile(r"^(owner|planner|coordinator|catering|viewer)-[a-z0-9]{6,16}@demo\.sitra$")
+
+
+def demo_allowed() -> bool:
+    return os.environ.get("SITRA_ALLOW_DEMO", "1") == "1"
+
+
+def is_demo(email: str) -> bool:
+    return bool(DEMO_RE.match(email or ""))
+
+
 def current_user(authorization: str | None = Header(default=None), x_demo_user: str | None = Header(default=None)) -> dict:
     if cognito_enabled():
+        if not authorization and x_demo_user and demo_allowed():
+            email, _, name = x_demo_user.partition("|")
+            email = email.strip().lower()
+            if is_demo(email):
+                return {"email": email, "name": name.strip() or "Demo user", "sub": email, "auth": "demo"}
         if not authorization or not authorization.lower().startswith("bearer "):
             raise HTTPException(401, "Sign in required")
         try:

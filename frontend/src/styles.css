@@ -305,3 +305,8 @@ tr.click { cursor: pointer } tr.click:hover td { background: var(--soft) }
 .chip.signout { border: 0; cursor: pointer }
 .chip.signout:hover { background: var(--fail-bg); color: var(--fail) }
 @media (max-width: 900px) { .chip.signout { padding: 0 12px } }
+
+.demo-cta { margin-top: 6px }
+.or { display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 12px; margin: 10px 0 8px }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line) }
+.chip.rolesel { border: 0; font: inherit; font-size: 12.5px; cursor: pointer; padding-right: 10px }

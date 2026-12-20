@@ -40,6 +40,7 @@ npm run dev
 ```
 
 - **Without Cognito configured,** sign-in is a demo sign-in: pick a name, or one of the sample team members to try each role.
+- **Public demo (no sign-up):** "Try the live demo" on the sign-in page gives each browser a private sandbox with the sample winter wedding and full owner rights. A role switcher in the workspace header lets you try planner, coordinator, catering and viewer. Demo sandboxes can't see or join real events. Set `SITRA_ALLOW_DEMO=0` on the Lambda to turn it off.
 - **Without `VITE_API_URL`,** the whole app runs in the browser (data in localStorage).
 - **`backend/.env`** (gitignored) can hold `SARVAM_API_KEY` for the language fallback.
 

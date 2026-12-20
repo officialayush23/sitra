@@ -3,18 +3,37 @@ import type { Backend } from '../lib/backend'
 import type { EventMeta, Role, User } from '../lib/types'
 import { EVENT_TYPES, ROLE_INFO, eventType } from '../lib/eventTypes'
 import { generateEvent } from '../lib/venue'
+import { demoSid, isDemoUser } from '../lib/auth'
 
-const SAMPLE_TEAM: { email: string; role: Role; name: string }[] = [
+const LOCAL_TEAM: { email: string; role: Role; name: string }[] = [
   { email: 'priya@sitra.demo', role: 'planner', name: 'Priya Shah' },
   { email: 'ravi@sitra.demo', role: 'coordinator', name: 'Ravi Kumar' },
   { email: 'chef@sitra.demo', role: 'catering', name: 'Chef Anand' },
 ]
+/** Demo sandboxes get teammates from the same sandbox so role switching works; local mode uses the sample personas. */
+function sampleTeam(user: User) {
+  if (!isDemoUser(user)) return LOCAL_TEAM
+  const sid = demoSid(user)
+  return [{ email: `planner-${sid}@demo.sitra`, role: 'planner' as Role, name: 'Demo Planner' }, { email: `coordinator-${sid}@demo.sitra`, role: 'coordinator' as Role, name: 'Demo Coordinator' },
+    { email: `catering-${sid}@demo.sitra`, role: 'catering' as Role, name: 'Demo Catering' }, { email: `viewer-${sid}@demo.sitra`, role: 'viewer' as Role, name: 'Demo Viewer' }]
+}
+async function loadSample(be: Backend, user: User) {
+  const st = generateEvent(120, 42, 'wedding')
+  const r = await be.createEvent({ name: 'Mehta – Patil Wedding', type: 'wedding', date: '2026-12-27', venue: 'Shaadi lawns', city: 'Pune', state: st })
+  for (const m of sampleTeam(user)) if (m.email !== user.email) await be.addMember(r.id, m.email, m.role, m.name).catch(() => null)
+  return r.id
+}
 
 export default function Dashboard({ be, user, open }: { be: Backend; user: User; open: (id: string) => void }) {
   const [events, setEvents] = useState<EventMeta[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [wizard, setWizard] = useState(false)
-  const load = () => be.me().then(r => setEvents(r.events)).catch(e => setErr(e.message))
+  const [preparing, setPreparing] = useState(false)
+  const load = () => be.me().then(async r => {
+    // a brand-new demo owner lands straight in the sample wedding
+    if (r.events.length === 0 && isDemoUser(user) && user.email.startsWith('owner-')) { setPreparing(true); open(await loadSample(be, user)); return }
+    setEvents(r.events)
+  }).catch(e => setErr(e.message))
   useEffect(() => { load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const upcoming = (events ?? []).slice().sort((a, b) => (a.date || '9').localeCompare(b.date || '9'))
   return (
@@ -27,18 +46,13 @@ export default function Dashboard({ be, user, open }: { be: Backend; user: User;
         <button className="btn solid" style={{ flex: 'none' }} onClick={() => setWizard(true)}>+ New event</button>
       </section>
       {err && <div className="formerr">{err}</div>}
-      {events === null ? <p className="small">Loading your events…</p> : events.length === 0 ? (
+      {preparing ? <p className="small">Setting up your demo: seating 120 guests…</p> : events === null ? <p className="small">Loading your events…</p> : events.length === 0 ? (
         <section className="card glass empty-state">
           <h2>No events yet</h2>
           <p className="small">Create one, or start with a sample winter wedding (120 guests, a team, feuding relatives and heaters) to see everything working.</p>
           <div className="row" style={{ maxWidth: 420 }}>
             <button className="btn solid" onClick={() => setWizard(true)}>Create an event</button>
-            <button className="btn" onClick={async () => {
-              const st = generateEvent(120, 42, 'wedding')
-              const r = await be.createEvent({ name: 'Mehta – Patil Wedding', type: 'wedding', date: '2026-12-27', venue: 'Shaadi lawns', city: 'Pune', state: st })
-              for (const m of SAMPLE_TEAM) if (m.email !== user.email) await be.addMember(r.id, m.email, m.role, m.name).catch(() => null)
-              open(r.id)
-            }}>Load the sample wedding</button>
+            <button className="btn" onClick={async () => open(await loadSample(be, user))}>Load the sample wedding</button>
           </div>
         </section>
       ) : (
@@ -67,7 +81,7 @@ function NewEvent({ be, user, onClose, onCreated }: { be: Backend; user: User; o
   const t = eventType(type)
   const [name, setName] = useState(''); const [date, setDate] = useState(''); const [venue, setVenue] = useState(''); const [city, setCity] = useState('Pune')
   const [guests, setGuests] = useState(120); const [capacity, setCapacity] = useState(t.capacity); const [winter, setWinter] = useState(t.winter)
-  const [sample, setSample] = useState(true); const [team, setTeam] = useState(true)
+  const [sample, setSample] = useState(true); const [team, setTeam] = useState(user.auth !== 'cognito')
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
   useEffect(() => { setCapacity(eventType(type).capacity); setWinter(eventType(type).winter) }, [type])
 
@@ -78,7 +92,7 @@ function NewEvent({ be, user, onClose, onCreated }: { be: Backend; user: User; o
         : { ...generateEvent(0, 1, type, { capacity, winter }), guests: [], relationships: [] }
       if (!sample) { const n = Math.max(1, Math.ceil((guests * 1.12) / capacity)); Object.assign(st, (await import('../lib/venue')).buildHall(n, { capacity, winter })) }
       const r = await be.createEvent({ name: name || `${t.name} on ${date || 'TBD'}`, type, date, venue, city, state: st })
-      if (team) for (const m of SAMPLE_TEAM) if (m.email !== user.email) await be.addMember(r.id, m.email, m.role, m.name).catch(() => null)
+      if (team) for (const m of sampleTeam(user)) if (m.email !== user.email) await be.addMember(r.id, m.email, m.role, m.name).catch(() => null)
       onCreated(r.id)
     } catch (e) { setErr((e as Error).message); setBusy(false) }
   }
@@ -103,7 +117,7 @@ function NewEvent({ be, user, onClose, onCreated }: { be: Backend; user: User; o
         </div>
         <label className="check"><input type="checkbox" checked={winter} onChange={e => setWinter(e.target.checked)} /> Winter / open-air venue (plan heaters and keep cold-sensitive guests away from the door)</label>
         <label className="check"><input type="checkbox" checked={sample} onChange={e => setSample(e.target.checked)} /> Fill with sample guests so I can try it (otherwise add or import guests later)</label>
-        <label className="check"><input type="checkbox" checked={team} onChange={e => setTeam(e.target.checked)} /> Add the sample team (a planner, a coordinator and catering) so roles can be tried</label>
+        {(isDemoUser(user) || !user.email.includes('@') || user.auth !== 'cognito') && <label className="check"><input type="checkbox" checked={team} onChange={e => setTeam(e.target.checked)} /> Add the sample team (a planner, a coordinator and catering) so roles can be tried</label>}
         {err && <div className="formerr">{err}</div>}
         <div className="row" style={{ marginTop: 14 }}>
           <button className="btn" onClick={onClose}>Cancel</button>

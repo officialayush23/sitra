@@ -120,7 +120,7 @@ def _event_payload(eid: str, user: dict) -> dict:
 @app.get("/api/v1/health")
 def health():
     return {"status": "ok", "solver": "ortools-cp-sat", "storage": store.backend_name(), "agent": "langgraph",
-            "rules": " → ".join(llm.providers() + ["patterns"]), "auth": "cognito" if auth.cognito_enabled() else "demo",
+            "rules": " > ".join(llm.providers() + ["patterns"]), "auth": ("cognito+demo" if auth.demo_allowed() else "cognito") if auth.cognito_enabled() else "demo",
             "workflow": workflow.mode(), "bus": "eventbridge" if bus.bus_name() else "log",
             "runtime": "aws-lambda" if os.environ.get("AWS_LAMBDA_FUNCTION_NAME") else "local"}
 
@@ -308,6 +308,8 @@ def add_member(eid: str, body: MemberIn, user: dict = Depends(auth.current_user)
         raise HTTPException(400, f"Role must be one of {', '.join(ROLES)}")
     if "@" not in body.email:
         raise HTTPException(400, "Enter an email address")
+    if auth.is_demo(user["email"]) != auth.is_demo(body.email.lower()):  # demo sandboxes and real events never mix
+        raise HTTPException(400, "Demo workspaces can only include demo team members." if auth.is_demo(user["email"]) else "Demo identities can't join real events.")
     store.set_member(eid, body.email, body.role, body.name)
     bus.publish(eid, "MEMBER_ADDED", {"email": body.email.lower(), "role": body.role}, user["email"])
     return store.list_members(eid)
